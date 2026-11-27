@@ -73,7 +73,7 @@ function pngAvatar(value) {
 function geolocation(request) {
   const edge = request.cf || {};
   const country = edge.country || request.headers.get("cf-ipcountry");
-  const regionNames = new Intl.DisplayNames(["zh-CN"], { type: "region", fallback: "none" });
+  const regionNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
   const countryName = country && /^[A-Z]{2}$/.test(country) ? regionNames.of(country) : "";
   return [countryName, typeof edge.city === "string" ? edge.city.trim() : ""].filter(Boolean).join(" · ").slice(0, LIMITS.location);
 }
