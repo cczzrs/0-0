@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="description" content="CONG 的项目门户，收录 JK 节点网络、FPGA 结构和相机实验。">
+    <title>0-0.cc · CONG</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/style.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="home-layout">
+      <header class="panel intro" aria-labelledby="site-title">
+        <div class="intro-content">
+          <h1 id="site-title">0-0.cc</h1>
+          <div class="intro-info">
+            <p>CONG 的项目门户，收录 JK 节点网络、FPGA 结构和相机实验。</p>
+            <nav class="contact" aria-label="联系 CONG">
+              <span>找到我</span>
+              <a href="https://github.com/cczzrs">GitHub</a>
+              <a href="mailto:cczzrsl@gmail.com">cczzrsl@gmail.com</a>
+            </nav>
+          </div>
+        </div>
+      </header>
+
+      <section class="panel projects projects--list" aria-label="项目导航">
+        <div class="layout-switch" role="group" aria-label="项目显示方式">
+          <button type="button" data-layout="list" aria-label="列表" title="列表" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h12M9 12h12M9 19h12M3 4h2v2H3zM3 11h2v2H3zM3 18h2v2H3z"/></svg>
+          </button>
+          <button type="button" data-layout="tiles" aria-label="方块" title="方块" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          </button>
+        </div>
+        <div class="project-grid" id="project-list">
+          <article class="project-card" data-project="jkrd7">
+            <a class="project-cover" href="https://jkrd7.0-0.cc" aria-label="打开 JKRD7"><img src="/projects/jkrd7.jpg" alt=""></a>
+            <div class="project-content"><h2><a href="https://jkrd7.0-0.cc">JKRD7</a></h2><p>JK 节点网络的第 7 版规则与运行实验。</p><div class="project-meta"><div class="project-details"><span>CONG</span><span>最近发布 <time data-release="jkrd7">—</time></span></div><div class="project-links"><a href="https://jkrd7.cczzrsl.chatgpt.site">项目站点</a><a href="https://github.com/cczzrs/JK/tree/JKRD7-TypeScript-WebGPU">GitHub</a></div></div></div>
+          </article>
+          <article class="project-card" data-project="ov9281">
+            <a class="project-cover" href="https://ov9281.0-0.cc" aria-label="打开 OV9281 FPGA 相机"><img src="/projects/ov9281.jpg" alt=""></a>
+            <div class="project-content"><h2><a href="https://ov9281.0-0.cc">OV9281 FPGA 相机</a></h2><p>围绕 OV9281 图像传感器的 FPGA 相机项目。</p><div class="project-meta"><div class="project-details"><span>CONG</span><span>最近发布 <time data-release="ov9281">—</time></span></div><div class="project-links"><a href="https://ov9281-fpga-camera.cczzrsl.chatgpt.site">项目站点</a><a href="https://github.com/cczzrs/FPGA/tree/main/camera">GitHub</a></div></div></div>
+          </article>
+          <article class="project-card" data-project="fabric">
+            <a class="project-cover" href="https://fpga.0-0.cc" aria-label="打开 Fabric Atlas"><img src="/projects/fabric.jpg" alt=""></a>
+            <div class="project-content"><h2><a href="https://fpga.0-0.cc">Fabric Atlas · FPGA 结构实验室</a></h2><p>查看和探索 FPGA 器件内部结构。</p><div class="project-meta"><div class="project-details"><span>CONG</span><span>最近发布 <time data-release="fabric">—</time></span></div><div class="project-links"><a href="https://fpga-fabric-atlas.cczzrsl.chatgpt.site">项目站点</a><a href="https://github.com/cczzrs/FPGA/tree/main/web">GitHub</a></div></div></div>
+          </article>
+          <article class="project-card" data-project="modelshow">
+            <a class="project-cover" href="https://jkrd4.0-0.cc" aria-label="打开 ModelShow"><img src="/projects/modelshow.jpg" alt=""></a>
+            <div class="project-content"><h2><a href="https://jkrd4.0-0.cc">ModelShow · JK 节点网络实验室</a></h2><p>浏览和实验 JK 节点网络模型。</p><div class="project-meta"><div class="project-details"><span>CONG</span><span>最近发布 <time data-release="modelshow">—</time></span></div><div class="project-links"><a href="https://jkms.cczzrsl.chatgpt.site">项目站点</a><a href="https://github.com/cczzrs/ModelShow">GitHub</a></div></div></div>
+          </article>
+        </div>
+      </section>
+
+      <aside class="panel guestbook" aria-labelledby="guestbook-title">
+        <div class="guestbook-header"><h2 id="guestbook-title">留言板</h2><button class="text-button" id="refresh-messages" type="button">刷新</button></div>
+        <div class="guest-feed" id="guest-feed" role="region" aria-label="公开留言" tabindex="0"><p class="empty-state">加载中…</p></div>
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+        <form class="guest-composer" id="guest-form">
+          <div class="composer-options" id="profile-settings" aria-label="留言资料">
+            <button class="option-chip profile-avatar" id="avatar-toggle" type="button" aria-label="设置头像" aria-expanded="false"></button>
+            <button class="option-chip" id="name-toggle" type="button" aria-label="设置昵称" aria-expanded="false"></button>
+            <span class="profile-location" id="profile-location" hidden><span></span><button type="button" aria-label="删除地点" title="删除地点"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 3 6 6m0-6-6 6"/></svg></button></span>
+          </div>
+          <div class="composer-popover" id="composer-popover" hidden></div>
+          <div class="composer-line"><textarea id="guest-message" maxlength="600" rows="1" aria-label="留言"></textarea><button class="send-button" id="send-button" type="submit">发送</button></div>
+        </form>
+      </aside>
+    </main>
+
+    <dialog class="delete-dialog" id="delete-dialog">
+      <form id="delete-form"><h2>删除留言</h2><p>这条留言来自其他 IP，请输入删除密钥。</p><label for="delete-key">密钥</label><input id="delete-key" type="password" autocomplete="off" required><p class="form-error" id="delete-error" role="alert" hidden></p><div class="delete-actions"><button class="text-button" type="button" id="cancel-delete">取消</button><button class="send-button" type="submit">删除</button></div></form>
+    </dialog>
+    <div class="visually-hidden" id="live-status" role="status" aria-live="polite"></div>
+  </body>
+</html>
