@@ -15,7 +15,7 @@ const faces = {
 };
 const state = { items: [], next: null, name: "", avatar: "wave", image: null, location: "", greeting: "", detail: "", draftId: null, deleteTarget: null, deleteKey: "", loading: false, sending: false, locationRemoved: false, nameCustomized: false };
 const $ = (selector) => document.querySelector(selector);
-const feed = $("#guest-feed"), form = $("#guest-form"), messageInput = $("#guest-message"), popover = $("#composer-popover"), avatarToggle = $("#avatar-toggle"), nameToggle = $("#name-toggle"), locationBox = $("#profile-location"), sendButton = $("#send-button"), errorBox = $("#form-error"), liveStatus = $("#live-status");
+const feed = $("#guest-feed"), form = $("#guest-form"), messageInput = $("#guest-message"), popover = $("#composer-popover"), avatarToggle = $("#avatar-toggle"), nameToggle = $("#name-toggle"), locationBox = $("#profile-location"), sendButton = $("#send-button"), errorBox = $("#form-error"), liveStatus = $("#live-status"), themeToggle = $("#ico-time");
 
 function randomIndex(length) { const value = new Uint32Array(1); crypto.getRandomValues(value); return value[0] % length; }
 function avatarMarkup(kind, customImage) {
@@ -139,6 +139,48 @@ function initLayout() {
   for (const button of document.querySelectorAll("[data-layout]")) button.addEventListener("click", () => { const layout = button.dataset.layout; section.classList.toggle("projects--tiles", layout === "tiles"); section.classList.toggle("projects--list", layout === "list"); for (const other of document.querySelectorAll("[data-layout]")) other.setAttribute("aria-pressed", String(other === button)); try { localStorage.setItem("portal-project-layout", layout); } catch {} });
   try { const saved = localStorage.getItem("portal-project-layout"); if (saved === "tiles") document.querySelector('[data-layout="tiles"]').click(); } catch {}
 }
+const DAY_START_HOUR = 6;
+const NIGHT_START_HOUR = 18;
+let manualThemeUntil = 0;
+let themeTimer;
+function isNightAt(date) {
+  const hour = date.getHours();
+  return hour < DAY_START_HOUR || hour >= NIGHT_START_HOUR;
+}
+function nextThemeBoundary(date) {
+  const next = new Date(date);
+  if (date.getHours() < DAY_START_HOUR) next.setHours(DAY_START_HOUR, 0, 0, 0);
+  else if (date.getHours() < NIGHT_START_HOUR) next.setHours(NIGHT_START_HOUR, 0, 0, 0);
+  else {
+    next.setDate(next.getDate() + 1);
+    next.setHours(DAY_START_HOUR, 0, 0, 0);
+  }
+  return next;
+}
+function setNightMode(enabled) {
+  if (enabled) document.documentElement.dataset.theme = "night";
+  else delete document.documentElement.dataset.theme;
+  themeToggle.setAttribute("aria-pressed", String(enabled));
+  themeToggle.setAttribute("aria-label", enabled ? "切换日间模式" : "切换夜色模式");
+  themeToggle.title = enabled ? "切换日间模式" : "切换夜色模式";
+}
+function syncNightModeWithLocalTime() {
+  const now = new Date();
+  if (now.getTime() >= manualThemeUntil) {
+    manualThemeUntil = 0;
+    setNightMode(isNightAt(now));
+  }
+  clearTimeout(themeTimer);
+  themeTimer = setTimeout(syncNightModeWithLocalTime, Math.max(250, nextThemeBoundary(now).getTime() - now.getTime() + 50));
+}
+themeToggle.addEventListener("click", () => {
+  manualThemeUntil = nextThemeBoundary(new Date()).getTime();
+  setNightMode(document.documentElement.dataset.theme !== "night");
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncNightModeWithLocalTime();
+});
+syncNightModeWithLocalTime();
 avatarToggle.addEventListener("click", () => setDetail("avatar")); nameToggle.addEventListener("click", () => setDetail("name"));
 $("#profile-settings").addEventListener("click", (event) => { if (event.target.closest("#profile-location button")) { state.locationRemoved = true; state.location = ""; drawProfile(); } });
 document.addEventListener("pointerdown", (event) => { if (!event.target.closest("#profile-settings,.composer-popover")) setDetail(""); });
