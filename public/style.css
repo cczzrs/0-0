@@ -333,11 +333,14 @@ html[data-theme="night"] {
   grid-template-columns: 38px minmax(0, 1fr);
   align-items: start;
   gap: 8px 10px;
-  padding: 10px 2px 8px;
-  border-bottom: 1px solid var(--soft-line);
-}
-.message-entry:last-child {
-  border-bottom: 0;
+  margin: 7px 2px;
+  padding: 10px;
+  border: 1px solid var(--soft-line);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .72) 0%, rgba(255, 255, 255, .34) 100%);
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .045);
 }
 .avatar-badge {
   display: grid;

@@ -236,12 +236,7 @@ $("#cancel-delete").addEventListener("click", () => $("#delete-dialog").close())
 $("#delete-form").addEventListener("submit", (event) => { event.preventDefault(); if (state.deleteTarget) deleteEntry(state.deleteTarget, $("#delete-key").value); });
 $("#delete-dialog").addEventListener("close", () => { $("#delete-key").value = ""; state.deleteTarget = null; });
 initLayout(); state.avatar = avatars[randomIndex(avatars.length)].id; state.name = translations["zh-CN"].nicknames[currentAvatarIndex()]; drawProfile();
-let savedLanguage = "";
-try { savedLanguage = localStorage.getItem("portal-language") || ""; } catch {}
-applyLanguage(savedLanguage || detectLanguage());
-$("#language-picker").addEventListener("change", (event) => {
-  applyLanguage(event.target.value);
-  try { localStorage.setItem("portal-language", currentLanguage); } catch {}
-});
+applyLanguage(detectLanguage());
+$("#language-picker").addEventListener("change", (event) => applyLanguage(event.target.value));
 fetch("/api/geo", {cache:"no-store"}).then((response) => response.ok ? response.json() : null).then((result) => { if (result?.suggestion && !state.locationRemoved) { state.location = result.suggestion; drawProfile(); } }).catch(() => {});
 loadMessages(); loadReleases();

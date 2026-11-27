@@ -8,6 +8,22 @@
     <title>0-0.cc · CONG</title>
     <link rel="icon" href="/favicon.svg?v=5" type="image/svg+xml">
     <link rel="stylesheet" href="/style.css">
+    <script>
+      (() => {
+        const aliases = {zh:"zh-CN",en:"en",es:"es",hi:"hi",ar:"ar",pt:"pt",fr:"fr",ja:"ja",ru:"ru",de:"de",ko:"ko",vi:"vi",it:"it"};
+        let language = "";
+        try { localStorage.removeItem("portal-language"); } catch {}
+        for (const preference of navigator.languages || [navigator.language]) {
+          if (/^zh-(tw|hk|mo|hant)(-|$)/i.test(preference || "")) { language = "zh-TW"; break; }
+          const match = aliases[preference?.split("-")[0]?.toLowerCase()];
+          if (match) { language = match; break; }
+        }
+        if (language) {
+          document.documentElement.lang = language;
+          document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+        }
+      })();
+    </script>
     <script src="/app.js" defer></script>
   </head>
   <body>
