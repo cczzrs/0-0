@@ -1,9 +1,6 @@
 import { env } from "cloudflare:workers";
-import { and, desc, eq, gt, lt, sql } from "drizzle-orm";
-import { getDb } from "@/db";
-import { messages, rateLimits, releases } from "@/db/schema";
 import { avatars, limits } from "@/lib/guestbook";
-import { isOwner } from "@/lib/portal-server";
+import { changeSiteData, readSiteData, requestIpHash, matchesSecret, type StoredMessage } from "@/lib/file-store";
 import { projects } from "@/lib/projects";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +18,12 @@ function failure(message: string, status: number) {
   return json({ error: message }, status);
 }
 
-function messageForClient(row: typeof messages.$inferSelect, includeHidden = false) {
+function messageForClient(row: StoredMessage, ipHash: string | null) {
   return {
     id: row.id, message: row.message, name: row.name, location: row.location,
-    avatar: row.avatarKey ? "/api/avatar/" + row.id : row.avatar,
-    createdAt: row.createdAt, ...(includeHidden ? { hidden: row.hidden } : {}),
+    avatar: row.avatarImage ? "/api/avatar/" + row.id : row.avatar,
+    createdAt: row.createdAt,
+    isOwn: Boolean(ipHash && row.ownerIpHash === ipHash),
   };
 }
 
@@ -34,12 +32,15 @@ function parseId(raw: string | undefined) {
   return Number(raw);
 }
 
-async function listMessages(request: Request, admin: boolean) {
-  if (admin && !(await isOwner())) return failure("需要站主权限。", 403);
+async function listMessages(request: Request) {
   const before = parseId(new URL(request.url).searchParams.get("before") ?? undefined);
-  const where = and(admin ? undefined : eq(messages.hidden, false), before ? lt(messages.id, before) : undefined);
-  const rows = await getDb().select().from(messages).where(where).orderBy(desc(messages.id)).limit(pageSize + 1).all();
-  return json({ items: rows.slice(0, pageSize).map((row) => messageForClient(row, admin)), next: rows.length > pageSize ? rows[pageSize - 1].id : null });
+  const [{ data }, ipHash] = await Promise.all([readSiteData(), requestIpHash(request)]);
+  const rows = data.messages.filter((row) => !row.deleted && (!before || row.id < before))
+    .sort((first, second) => second.id - first.id).slice(0, pageSize + 1);
+  return json({
+    items: rows.slice(0, pageSize).map((row) => messageForClient(row, ipHash)),
+    next: rows.length > pageSize ? rows[pageSize - 1].id : null,
+  });
 }
 
 function sameOrigin(request: Request) {
@@ -91,25 +92,6 @@ function decodeAvatar(value: unknown) {
   return header && view.getUint32(12) === 0x49484452 && validDimensions ? bytes : null;
 }
 
-async function allowSubmission(request: Request) {
-  const ip = request.headers.get("cf-connecting-ip");
-  const secret = env.PORTAL_RATE_SECRET;
-  if (!ip || !secret) return true;
-  const encoder = new TextEncoder();
-  const interval = Math.floor(Date.now() / 600_000);
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(interval + ":" + ip));
-  const fingerprint = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const db = getDb();
-  const [result] = await db.batch([
-    db.insert(rateLimits).values({ key: fingerprint, count: 1, expiresAt: interval + 2 })
-      .onConflictDoUpdate({ target: rateLimits.key, set: { count: sql`${rateLimits.count} + 1` }, setWhere: lt(rateLimits.count, 6) })
-      .returning({ count: rateLimits.count }),
-    db.delete(rateLimits).where(lt(rateLimits.expiresAt, interval)),
-  ]);
-  return result.length > 0;
-}
-
 async function addMessage(request: Request) {
   if (!sameOrigin(request)) return failure("请从本站留言。", 403);
   const input = await readObject(request, 160 * 1024);
@@ -123,51 +105,55 @@ async function addMessage(request: Request) {
   if (!message || name === null || location === null || (avatar !== null && !avatars.some((item) => item.id === avatar))) {
     return failure("请检查留言和其他字段的长度。", 400);
   }
-  const db = getDb();
-  const [existing] = await db.select().from(messages).where(eq(messages.submissionId, submissionId)).limit(1).all();
-  if (existing) return existing.hidden ? failure("该留言已隐藏。", 409) : json({ item: messageForClient(existing) });
   const image = upload == null ? null : decodeAvatar(upload);
   if (upload != null && !image) return failure("请重新选择有效的头像图片。", 400);
-  if (!(await allowSubmission(request))) return failure("留言过于频繁，请稍后再试。", 429);
-  const bucket = env.BUCKET;
-  if (image && !bucket) return failure("头像上传暂时不可用。", 503);
-  const avatarKey = image ? "avatars/" + crypto.randomUUID() + ".png" : null;
-  if (avatarKey && image && bucket) {
-    await bucket.put(avatarKey, image, { httpMetadata: { contentType: "image/png" } });
-  }
-  let stored: typeof messages.$inferSelect | undefined;
-  try {
-    [stored] = await db.insert(messages).values({
-      submissionId, message, name: name || null, location: location || null,
-      avatar: image ? null : typeof avatar === "string" ? avatar : null,
-      avatarKey, createdAt: new Date().toISOString(),
-    }).onConflictDoNothing({ target: messages.submissionId }).returning().all();
-  } finally {
-    if (!stored && avatarKey && bucket) {
-      // Retain the object when a committed write could not be confirmed.
-      const [row] = await db.select({ avatarKey: messages.avatarKey }).from(messages).where(eq(messages.submissionId, submissionId)).limit(1).all();
-      if (row?.avatarKey !== avatarKey) await bucket.delete(avatarKey);
-    }
-  }
-  if (stored) return json({ item: messageForClient(stored) }, 201);
-  const [winner] = await db.select().from(messages).where(eq(messages.submissionId, submissionId)).limit(1).all();
-  return winner && !winner.hidden ? json({ item: messageForClient(winner) }) : failure("该留言暂时无法显示。", 409);
+  const ipHash = await requestIpHash(request);
+  if (!ipHash) return failure("暂时无法确认发送者 IP，请稍后再试。", 503);
+  const result = await changeSiteData((data) => {
+    const existing = data.messages.find((row) => row.submissionId === submissionId);
+    if (existing) return { row: existing, created: false };
+    const row: StoredMessage = {
+      id: data.nextId++, submissionId, message, name: name || null,
+      location: location || null, avatar: image ? null : avatar as string | null,
+      avatarImage: image ? upload as string : null, createdAt: new Date().toISOString(),
+      ownerIpHash: ipHash, deleted: false,
+    };
+    data.messages.push(row);
+    return { row, created: true };
+  });
+  if (result.row.deleted) return failure("该留言已删除。", 409);
+  return json({ item: messageForClient(result.row, ipHash) }, result.created ? 201 : 200);
 }
 
 async function getAvatar(id: number) {
-  const [row] = await getDb().select({ key: messages.avatarKey, hidden: messages.hidden }).from(messages).where(eq(messages.id, id)).limit(1).all();
-  if (!row?.key || (row.hidden && !(await isOwner()))) return failure("头像不存在。", 404);
-  const object = await env.BUCKET?.get(row.key);
-  if (!object) return failure("头像不存在。", 404);
-  return new Response(object.body, { headers: { ...privateHeaders, "Content-Type": "image/png" } });
+  const { data } = await readSiteData();
+  const row = data.messages.find((entry) => entry.id === id && !entry.deleted);
+  const bytes = row?.avatarImage ? decodeAvatar(row.avatarImage) : null;
+  if (!bytes) return failure("头像不存在。", 404);
+  return new Response(bytes, { headers: { ...privateHeaders, "Content-Type": "image/png" } });
 }
 
-async function moderate(request: Request, id: number) {
-  if (!sameOrigin(request) || !(await isOwner())) return failure("需要站主权限。", 403);
-  const payload = await readObject(request, 1024);
-  if (typeof payload?.hidden !== "boolean") return failure("留言状态无效。", 400);
-  const [row] = await getDb().update(messages).set({ hidden: payload.hidden }).where(eq(messages.id, id)).returning().all();
-  return row ? json({ item: messageForClient(row, true) }) : failure("留言不存在。", 404);
+async function deleteMessage(request: Request, id: number) {
+  if (!sameOrigin(request)) return failure("请从本站删除留言。", 403);
+  const ipHash = await requestIpHash(request);
+  const suppliedKey = request.headers.get("x-delete-key") ?? "";
+  const authorizedKey = await matchesSecret(suppliedKey, env.PORTAL_DELETE_KEY);
+  const result = await changeSiteData((data) => {
+    const row = data.messages.find((entry) => entry.id === id);
+    if (!row) return "missing";
+    const isOwn = Boolean(ipHash && row.ownerIpHash === ipHash);
+    if (!isOwn && !authorizedKey) return "key_required";
+    row.deleted = true;
+    row.message = "";
+    row.name = null;
+    row.location = null;
+    row.avatar = null;
+    row.avatarImage = null;
+    return "deleted";
+  });
+  if (result === "missing") return failure("留言不存在。", 404);
+  if (result === "key_required") return json({ error: "删除其他 IP 发送的留言需要密钥。", requiresKey: true }, 403);
+  return json({ deleted: true, id });
 }
 
 async function notify(request: Request, projectId: string) {
@@ -175,15 +161,8 @@ async function notify(request: Request, projectId: string) {
   if (!project) return failure("项目不存在。", 404);
   const key = ("PORTAL_NOTIFY_" + project.id.toUpperCase()) as "PORTAL_NOTIFY_JKRD7" | "PORTAL_NOTIFY_OV9281" | "PORTAL_NOTIFY_FABRIC" | "PORTAL_NOTIFY_MODELSHOW";
   const secret = env[key];
-  const encoder = new TextEncoder();
   const auth = request.headers.get("authorization") ?? "";
-  if (!secret || !auth.startsWith("Bearer ")) return failure("无发布通知权限。", 403);
-  const [actual, expected] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(auth.slice(7))),
-    crypto.subtle.digest("SHA-256", encoder.encode(secret)),
-  ]);
-  const expectedBytes = new Uint8Array(expected);
-  if (new Uint8Array(actual).reduce((difference, byte, i) => difference | (byte ^ expectedBytes[i]), 0) !== 0) {
+  if (!auth.startsWith("Bearer ") || !(await matchesSecret(auth.slice(7), secret))) {
     return failure("无发布通知权限。", 403);
   }
   const input = await readObject(request, 4096);
@@ -195,10 +174,75 @@ async function notify(request: Request, projectId: string) {
   }
   const releasedAt = new Date(timestamp).toISOString();
   if (timestamp <= Date.parse(project.releasedAt)) return json({ recorded: false });
-  const [record] = await getDb().insert(releases).values({ projectId, deploymentId, releasedAt })
-    .onConflictDoUpdate({ target: releases.projectId, set: { deploymentId, releasedAt }, setWhere: gt(sql`excluded.released_at`, releases.releasedAt) })
-    .returning().all();
-  return json({ recorded: Boolean(record) });
+  const recorded = await changeSiteData((data) => {
+    const existing = data.releases.find((entry) => entry.projectId === projectId);
+    if (existing && existing.releasedAt >= releasedAt) return false;
+    data.releases = data.releases.filter((entry) => entry.projectId !== projectId);
+    data.releases.push({ projectId, deploymentId, releasedAt });
+    return true;
+  });
+  return json({ recorded });
+}
+
+// One-time migration of the existing Site's records into its JSON document.
+async function importLegacy(request: Request) {
+  if (!(await matchesSecret(request.headers.get("x-delete-key") ?? "", env.PORTAL_DELETE_KEY))) {
+    return failure("迁移需要密钥。", 403);
+  }
+  const input = await readObject(request, 2 * 1024 * 1024);
+  if (!input || !Array.isArray(input.messages) || !Array.isArray(input.releases)) {
+    return failure("迁移文件格式无效。", 400);
+  }
+  const imported: StoredMessage[] = [];
+  for (const raw of input.messages) {
+    if (!raw || typeof raw !== "object") return failure("迁移留言格式无效。", 400);
+    const row = raw as Record<string, unknown>;
+    const message = clean(row.message, limits.message);
+    const name = clean(row.name ?? "", limits.name);
+    const location = clean(row.location ?? "", limits.location);
+    if (!Number.isSafeInteger(row.id) || Number(row.id) < 1 || typeof row.submissionId !== "string" ||
+        !uuid.test(row.submissionId) || !message || name === null || location === null ||
+        typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt)) ||
+        (row.avatar !== null && !avatars.some((item) => item.id === row.avatar)) ||
+        (row.avatarImage !== null && !decodeAvatar(row.avatarImage)) ||
+        typeof row.deleted !== "boolean") return failure("迁移留言格式无效。", 400);
+    imported.push({
+      id: Number(row.id), submissionId: row.submissionId, message, name: name || null,
+      location: location || null, avatar: row.avatar as string | null,
+      avatarImage: row.avatarImage as string | null, createdAt: row.createdAt,
+      deleted: row.deleted, ownerIpHash: null,
+    });
+  }
+  if (new Set(imported.map((row) => row.id)).size !== imported.length ||
+      new Set(imported.map((row) => row.submissionId)).size !== imported.length) {
+    return failure("迁移文件包含重复留言。", 400);
+  }
+  const importedReleases: { projectId: string; deploymentId: string; releasedAt: string }[] = [];
+  for (const raw of input.releases) {
+    if (!raw || typeof raw !== "object") return failure("迁移发布记录无效。", 400);
+    const row = raw as Record<string, unknown>;
+    if (!projects.some((project) => project.id === row.projectId) || typeof row.deploymentId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,160}$/.test(row.deploymentId) ||
+        typeof row.releasedAt !== "string" || !Number.isFinite(Date.parse(row.releasedAt))) {
+      return failure("迁移发布记录无效。", 400);
+    }
+    importedReleases.push({ projectId: row.projectId as string, deploymentId: row.deploymentId,
+      releasedAt: new Date(row.releasedAt).toISOString() });
+  }
+  const outcome = await changeSiteData((data) => {
+    if (data.legacyImported) return "already_imported";
+    if (data.messages.length > 0) return "conflict";
+    data.messages = imported;
+    data.nextId = Math.max(0, ...imported.map((row) => row.id)) + 1;
+    for (const record of importedReleases) {
+      const current = data.releases.find((entry) => entry.projectId === record.projectId);
+      if (!current) data.releases.push(record);
+      else if (current.releasedAt < record.releasedAt) Object.assign(current, record);
+    }
+    data.legacyImported = true;
+    return "imported";
+  });
+  return outcome === "conflict" ? failure("JSON 已有新留言，需要合并后再迁移。", 409) : json({ outcome });
 }
 
 async function handle(request: Request, context: RouteContext) {
@@ -207,15 +251,15 @@ async function handle(request: Request, context: RouteContext) {
   if (extra) return failure("找不到页面。", 404);
   const id = parseId(target);
   if (request.method === "GET") {
-    if (resource === "messages" && !target) return listMessages(request, false);
-    if (resource === "moderation" && !target) return listMessages(request, true);
+    if (resource === "messages" && !target) return listMessages(request);
     if (resource === "avatar" && id) return getAvatar(id);
   }
   if (request.method === "POST") {
     if (resource === "messages" && !target) return addMessage(request);
+    if (resource === "import" && !target) return importLegacy(request);
     if (resource === "releases" && target) return notify(request, target);
   }
-  if (request.method === "PATCH" && resource === "moderation" && id) return moderate(request, id);
+  if (request.method === "DELETE" && resource === "messages" && id) return deleteMessage(request, id);
   return failure("找不到页面。", 404);
 }
 
@@ -228,4 +272,4 @@ async function route(request: Request, context: RouteContext) {
   }
 }
 
-export { route as GET, route as POST, route as PATCH };
+export { route as GET, route as POST, route as DELETE };

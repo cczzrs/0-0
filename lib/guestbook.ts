@@ -1,9 +1,9 @@
 export const avatars = [
-  { id: "wave", symbol: "≈", name: "波纹" },
-  { id: "spark", symbol: "✦", name: "星光" },
-  { id: "orbit", symbol: "◉", name: "轨道" },
-  { id: "sprout", symbol: "✿", name: "花芽" },
-  { id: "moon", symbol: "◒", name: "月相" },
+  { id: "wave", name: "蓝鲸", nickname: "波波鲸" },
+  { id: "spark", name: "狐狸", nickname: "星星狐" },
+  { id: "orbit", name: "猫头鹰", nickname: "圆圆鸮" },
+  { id: "sprout", name: "兔子", nickname: "芽芽兔" },
+  { id: "moon", name: "猫咪", nickname: "月月猫" },
 ] as const;
 
 export const limits = { message: 600, name: 32, location: 80, avatarBytes: 112 * 1024 };
@@ -15,5 +15,5 @@ export type GuestMessage = {
   location: string | null;
   avatar: string | null;
   createdAt: string;
-  hidden?: boolean;
+  isOwn?: boolean;
 };
