@@ -14,7 +14,7 @@ CONG 的项目门户。站点使用 ChatGPT Sites 托管，内容存储使用绑
 
 ## 首次迁移
 
-旧 D1 数据在新版本发布前重新读取，通过带有 `X-Delete-Key` 的 `POST /api/import` 在站点内写入 R2。请求体包含 `messages` 和 `releases` 数组，字段与 `lib/file-store.ts` 的内容结构一致。旧留言的 `ownerIpHash` 为 `null`，其删除需要密钥。导入仅在 JSON 尚无留言时执行一次，重试不会覆盖已经迁移的数据。迁移确认后再处理旧存储。
+旧 D1 数据通过带有 `X-Delete-Key` 的 `POST /api/import` 在站点内写入 R2。请求体包含 `messages` 和 `releases` 数组，字段与 `lib/file-store.ts` 的内容结构一致。旧留言的 `ownerIpHash` 为 `null`，其删除需要密钥。导入会保留 JSON 里已有的新留言，并按提交时间排序；重复提交记录会跳过。迁移标记确保重试不会重复导入。确认迁移后再处理旧存储。
 
 ## 项目发布通知
 

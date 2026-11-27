@@ -35,8 +35,11 @@ function parseId(raw: string | undefined) {
 async function listMessages(request: Request) {
   const before = parseId(new URL(request.url).searchParams.get("before") ?? undefined);
   const [{ data }, ipHash] = await Promise.all([readSiteData(), requestIpHash(request)]);
-  const rows = data.messages.filter((row) => !row.deleted && (!before || row.id < before))
-    .sort((first, second) => second.id - first.id).slice(0, pageSize + 1);
+  const anchor = before ? data.messages.find((row) => row.id === before) : null;
+  const rows = data.messages.filter((row) => !row.deleted && (!anchor ||
+    row.createdAt < anchor.createdAt || (row.createdAt === anchor.createdAt && row.id < anchor.id)))
+    .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || second.id - first.id)
+    .slice(0, pageSize + 1);
   return json({
     items: rows.slice(0, pageSize).map((row) => messageForClient(row, ipHash)),
     next: rows.length > pageSize ? rows[pageSize - 1].id : null,
@@ -231,9 +234,16 @@ async function importLegacy(request: Request) {
   }
   const outcome = await changeSiteData((data) => {
     if (data.legacyImported) return "already_imported";
-    if (data.messages.length > 0) return "conflict";
-    data.messages = imported;
-    data.nextId = Math.max(0, ...imported.map((row) => row.id)) + 1;
+    const ids = new Set(data.messages.map((row) => row.id));
+    const submissions = new Set(data.messages.map((row) => row.submissionId));
+    for (const row of imported) {
+      if (submissions.has(row.submissionId)) continue;
+      if (ids.has(row.id)) row.id = data.nextId++;
+      ids.add(row.id);
+      submissions.add(row.submissionId);
+      data.messages.push(row);
+    }
+    data.nextId = Math.max(data.nextId, ...data.messages.map((row) => row.id + 1), 1);
     for (const record of importedReleases) {
       const current = data.releases.find((entry) => entry.projectId === record.projectId);
       if (!current) data.releases.push(record);
@@ -242,7 +252,7 @@ async function importLegacy(request: Request) {
     data.legacyImported = true;
     return "imported";
   });
-  return outcome === "conflict" ? failure("JSON 已有新留言，需要合并后再迁移。", 409) : json({ outcome });
+  return json({ outcome });
 }
 
 async function handle(request: Request, context: RouteContext) {
