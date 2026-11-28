@@ -1,6 +1,6 @@
 const KEY = "portal/data.json";
 const PAGE_SIZE = 12;
-const AVATARS = new Set(["wave", "spark", "orbit", "sprout", "moon"]);
+const AVATARS = new Set(["wave", "spark", "orbit", "sprout", "moon", "panda", "frog", "robot", "ghost", "bear", "mushroom", "alien", "shiba"]);
 const PROJECTS = new Set(["jkrd7", "ov9281", "fabric", "modelshow"]);
 const LIMITS = { message: 600, name: 32, location: 80, avatarBytes: 112 * 1024 };
 const PRIVATE_HEADERS = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };

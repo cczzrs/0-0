@@ -347,6 +347,9 @@ html[data-theme="night"] {
   background: #e9e9eb00;
   object-fit: cover;
 }
+.avatar-pixel {
+  shape-rendering: crispEdges;
+}
 .message-main {
   min-width: 0;
 }
@@ -374,7 +377,6 @@ html[data-theme="night"] {
   grid-column: 1 / -1;
   width: fit-content;
   max-width: 100%;
-  margin-top: 4px;
   padding: 5px 9px;
   border-radius: 2px 10px 10px;
   background: rgba(255, 255, 255, .8);
