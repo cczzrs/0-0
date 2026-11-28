@@ -122,7 +122,7 @@ function renderMessages() {
     const remove = document.createElement("button"); remove.className = "text-button message-delete"; remove.type = "button"; remove.textContent = t("delete"); remove.addEventListener("click", () => deleteEntry(entry)); meta.append(remove);
     const secondary = document.createElement("div"); secondary.className = "message-secondary"; const time = document.createElement("time"); time.dateTime = entry.createdAt; time.textContent = formatTime(entry.createdAt); secondary.append(time);
     const text = document.createElement("p"); text.className = "message-text"; text.textContent = entry.message;
-    main.append(meta, secondary, text); row.append(main); list.append(row);
+    main.append(meta, secondary); row.append(main, text); list.append(row);
   }
   feed.append(list);
 }
