@@ -82,7 +82,10 @@
 
       <aside class="panel guestbook" aria-labelledby="guestbook-title">
         <div class="guestbook-header"><h2 id="guestbook-title" data-i18n="guestbook">留言板</h2><button class="text-button" id="refresh-messages" type="button" data-i18n="refresh">刷新</button></div>
-        <div class="guest-feed" id="guest-feed" role="region" aria-label="公开留言" data-i18n-aria="publicMessages" tabindex="0"><p class="empty-state" data-i18n="loading">加载中…</p></div>
+        <div class="guest-feed-viewport" id="guest-feed-viewport" data-scrollable="false">
+          <div class="guest-feed" id="guest-feed" role="region" aria-label="公开留言" data-i18n-aria="publicMessages" tabindex="0"><p class="empty-state" data-i18n="loading">加载中…</p></div>
+          <span class="guest-scrollbar" id="guest-scrollbar" aria-hidden="true"><span class="guest-scroll-thumb" id="guest-scroll-thumb"></span></span>
+        </div>
         <p class="form-error" id="form-error" role="alert" hidden></p>
         <form class="guest-composer" id="guest-form">
           <div class="composer-options" id="profile-settings" aria-label="留言资料" data-i18n-aria="messageProfile">

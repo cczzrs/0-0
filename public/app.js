@@ -76,7 +76,7 @@ const faces = {
 };
 const state = { items: [], next: null, name: "", avatar: "wave", image: null, location: "", greeting: "", detail: "", draftId: null, deleteTarget: null, deleteKey: "", loading: false, sending: false, locationRemoved: false, nameCustomized: false };
 const $ = (selector) => document.querySelector(selector);
-const feed = $("#guest-feed"), form = $("#guest-form"), messageInput = $("#guest-message"), popover = $("#composer-popover"), avatarToggle = $("#avatar-toggle"), nameToggle = $("#name-toggle"), locationBox = $("#profile-location"), sendButton = $("#send-button"), errorBox = $("#form-error"), liveStatus = $("#live-status"), themeToggle = $("#ico-time");
+const feed = $("#guest-feed"), feedViewport = $("#guest-feed-viewport"), scrollTrack = $("#guest-scrollbar"), scrollThumb = $("#guest-scroll-thumb"), form = $("#guest-form"), messageInput = $("#guest-message"), popover = $("#composer-popover"), avatarToggle = $("#avatar-toggle"), nameToggle = $("#name-toggle"), locationBox = $("#profile-location"), sendButton = $("#send-button"), errorBox = $("#form-error"), liveStatus = $("#live-status"), themeToggle = $("#ico-time");
 
 function randomIndex(length) { const value = new Uint32Array(1); crypto.getRandomValues(value); return value[0] % length; }
 function avatarMarkup(kind, customImage) {
@@ -122,6 +122,19 @@ function setDetail(detail) {
   popover.append(choices);
 }
 function formatTime(value) { return new Intl.DateTimeFormat(currentLanguage, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value)); }
+function updateGuestScrollbar() {
+  const maxScroll = feed.scrollHeight - feed.clientHeight;
+  const trackHeight = scrollTrack.clientHeight;
+  if (maxScroll <= 0 || trackHeight <= 0) {
+    feedViewport.dataset.scrollable = "false";
+    return;
+  }
+  const thumbHeight = Math.min(trackHeight, Math.max(18, trackHeight * feed.clientHeight / feed.scrollHeight));
+  const thumbTop = (trackHeight - thumbHeight) * (feed.scrollTop / maxScroll);
+  feedViewport.dataset.scrollable = "true";
+  scrollThumb.style.height = `${thumbHeight}px`;
+  scrollThumb.style.transform = `translateY(${thumbTop}px)`;
+}
 function renderMessages() {
   feed.replaceChildren();
   if (state.next) { const older = document.createElement("button"); older.className = "load-older"; older.type = "button"; older.textContent = t("loadOlder"); older.addEventListener("click", () => loadMessages(state.next, true)); feed.append(older); }
@@ -142,7 +155,37 @@ function renderMessages() {
     main.append(meta, secondary); row.append(main, text); list.append(row);
   }
   feed.append(list);
+  updateGuestScrollbar();
 }
+feed.addEventListener("scroll", updateGuestScrollbar, { passive: true });
+new ResizeObserver(updateGuestScrollbar).observe(feed);
+scrollTrack.addEventListener("pointerdown", (event) => {
+  const maxScroll = feed.scrollHeight - feed.clientHeight;
+  const trackRect = scrollTrack.getBoundingClientRect();
+  const thumbHeight = scrollThumb.offsetHeight;
+  const maxThumbTop = trackRect.height - thumbHeight;
+  if (maxScroll <= 0 || maxThumbTop <= 0) return;
+  event.preventDefault();
+  if (event.target === scrollThumb) {
+    const startY = event.clientY;
+    const startScroll = feed.scrollTop;
+    scrollTrack.setPointerCapture(event.pointerId);
+    const move = (moveEvent) => {
+      feed.scrollTop = startScroll + (moveEvent.clientY - startY) / maxThumbTop * maxScroll;
+    };
+    const stop = () => {
+      scrollTrack.removeEventListener("pointermove", move);
+      scrollTrack.removeEventListener("pointerup", stop);
+      scrollTrack.removeEventListener("pointercancel", stop);
+    };
+    scrollTrack.addEventListener("pointermove", move);
+    scrollTrack.addEventListener("pointerup", stop, { once: true });
+    scrollTrack.addEventListener("pointercancel", stop, { once: true });
+    return;
+  }
+  const nextTop = event.clientY - trackRect.top - thumbHeight / 2;
+  feed.scrollTop = Math.max(0, Math.min(1, nextTop / maxThumbTop)) * maxScroll;
+});
 async function loadMessages(before, older = false) {
   if (state.loading) return;
   state.loading = true; renderMessages();
